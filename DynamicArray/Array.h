@@ -174,7 +174,7 @@ Array<T>::Array(int capacity) : capacity_(capacity), size_(0) {
 }
 
 template <typename T>
-Array<T>::Array(std::initializer_list<T> list) : Array(list.size()) {
+Array<T>::Array(std::initializer_list<T> list) : Array(list.size()) { // maybe capacity should be more than list's size
     for (auto p = list.begin(); p != list.end(); ++p) {
         new(buf_ + size_) T(*p);
         ++size_;
@@ -213,8 +213,8 @@ Array<T>& Array<T>::operator=(const Array<T>& rhs) {
 
 template <typename T>
 Array<T>& Array<T>::operator=(Array<T>&& rhs) noexcept {
-    Array<T> temp(std::move(rhs));
-    Swap(temp);
+    Array<T> copy(std::move(rhs));
+    Swap(copy);
     return *this;
 }
 
