@@ -772,3 +772,165 @@ TEST(ArrayDestructorTest, NestedArrayDestructionReleasesOwnedResources) {
 
     EXPECT_TRUE(resource.expired());
 }
+
+// tests with string
+
+#include <cstdlib>
+#include <cstring>
+
+class String {
+    friend String operator+(const String& lhs, const String& rhs);
+
+    int length_;
+    int capacity_;
+    char* data_;
+
+public:
+    String() : String(1) {}
+
+    String(const char* s) : String(static_cast<int>(std::strlen(s)) + 1) {
+        length_ = capacity_ - 1;
+        std::strcpy(data_, s);
+    }
+
+    String(int capacity) : length_(0), capacity_(capacity) {
+        assert(capacity > 0);
+        data_ = static_cast<char*>(std::malloc(capacity_ * sizeof(char)));
+        data_[0] = '\0';
+    }
+
+    String(const String& rhs) : String(rhs.length_ + 1) {
+        length_ = rhs.length_;
+        std::strcpy(data_, rhs.c_str());
+    }
+
+    String(String&& rhs) noexcept {
+        data_ = rhs.data_;
+        length_ = rhs.length_;
+        capacity_ = rhs.capacity_;
+
+        rhs.data_ = nullptr;
+        rhs.length_ = 0;
+        rhs.capacity_ = 0;
+    }
+
+    ~String() {
+        std::free(data_);
+    }
+
+    const char* c_str() const {
+        return data_ ? data_ : "";
+    }
+};
+
+String operator+(const String& lhs, const String& rhs) {
+    String result(lhs.length_ + rhs.length_ + 1);
+    std::strcpy(result.data_, lhs.c_str());
+    std::strcat(result.data_, rhs.c_str());
+    result.length_ = lhs.length_ + rhs.length_;
+    return result;
+}
+
+TEST(ArrayStringTest, AppendAndGrowthPreserveStrings) {
+    Array<String> a(1);
+    String empty;
+    String one("one");
+    String two("two");
+
+    EXPECT_EQ(a.Insert(empty), 0);
+    EXPECT_EQ(a.Insert(one), 1);
+    EXPECT_EQ(a.Insert(two), 2);
+
+    ASSERT_EQ(a.size(), 3);
+    EXPECT_STREQ(a[0].c_str(), "");
+    EXPECT_STREQ(a[1].c_str(), "one");
+    EXPECT_STREQ(a[2].c_str(), "two");
+    EXPECT_STREQ(one.c_str(), "one");
+    EXPECT_NE(a[1].c_str(), one.c_str());
+}
+
+TEST(ArrayStringTest, InsertInMiddlePreservesOrder) {
+    for (int capacity : {2, 8}) {
+        Array<String> a(capacity);
+        a.Insert(String("one"));
+        a.Insert(String("three"));
+
+        EXPECT_EQ(a.Insert(1, String("two")), 1);
+
+        ASSERT_EQ(a.size(), 3);
+        EXPECT_STREQ(a[0].c_str(), "one");
+        EXPECT_STREQ(a[1].c_str(), "two");
+        EXPECT_STREQ(a[2].c_str(), "three");
+    }
+}
+
+TEST(ArrayStringTest, RemovePreservesRemainingStrings) {
+    Array<String> a{"one", "two", "three"};
+
+    a.Remove(1);
+
+    ASSERT_EQ(a.size(), 2);
+    EXPECT_STREQ(a[0].c_str(), "one");
+    EXPECT_STREQ(a[1].c_str(), "three");
+
+    a.Remove(0);
+    a.Remove(0);
+    EXPECT_EQ(a.size(), 0);
+    a.Insert(String("new"));
+    ASSERT_EQ(a.size(), 1);
+    EXPECT_STREQ(a[0].c_str(), "new");
+}
+
+TEST(ArrayStringTest, CopyConstructorAndAssignmentCreateIndependentStrings) {
+    Array<String> original{"one", "two"};
+    Array<String> copy(original);
+    Array<String> assigned{"old"};
+
+    assigned = original;
+
+    ASSERT_EQ(copy.size(), 2);
+    ASSERT_EQ(assigned.size(), 2);
+    EXPECT_STREQ(copy[0].c_str(), "one");
+    EXPECT_STREQ(copy[1].c_str(), "two");
+    EXPECT_STREQ(assigned[0].c_str(), "one");
+    EXPECT_STREQ(assigned[1].c_str(), "two");
+    EXPECT_NE(copy[0].c_str(), original[0].c_str());
+    EXPECT_NE(assigned[1].c_str(), original[1].c_str());
+
+    original.Remove(0);
+    original.Remove(0);
+    EXPECT_STREQ(copy[0].c_str(), "one");
+    EXPECT_STREQ(assigned[1].c_str(), "two");
+}
+
+TEST(ArrayStringTest, MoveConstructorAndAssignmentTransferStrings) {
+    Array<String> original{"one", "two"};
+    Array<String> moved(std::move(original));
+
+    EXPECT_EQ(original.size(), 0);
+    ASSERT_EQ(moved.size(), 2);
+    EXPECT_STREQ(moved[0].c_str(), "one");
+    EXPECT_STREQ(moved[1].c_str(), "two");
+
+    Array<String> assigned{"old"};
+    assigned = std::move(moved);
+
+    EXPECT_EQ(moved.size(), 0);
+    ASSERT_EQ(assigned.size(), 2);
+    EXPECT_STREQ(assigned[0].c_str(), "one");
+    EXPECT_STREQ(assigned[1].c_str(), "two");
+}
+
+TEST(ArrayStringTest, CanStoreConcatenatedStrings) {
+    Array<String> a{"hello", " world", ""};
+
+    a.Insert(a[0] + a[1]);
+    a.Insert(a[2] + a[0]);
+
+    ASSERT_EQ(a.size(), 5);
+    EXPECT_STREQ(a[0].c_str(), "hello");
+    EXPECT_STREQ(a[1].c_str(), " world");
+    EXPECT_STREQ(a[2].c_str(), "");
+    EXPECT_STREQ(a[3].c_str(), "hello world");
+    EXPECT_STREQ(a[4].c_str(), "hello");
+}
