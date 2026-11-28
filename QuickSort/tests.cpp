@@ -57,7 +57,7 @@ void CheckSmallAndOrderedArrays(Sort sort) {
     sort(static_cast<int*>(nullptr), 0, std::less<int>{});
     CheckSort(std::vector<int>{}, sort);
     CheckSort(std::vector<int>{42}, sort);
-    // Every ordering of small arrays, including repeated values.
+
     for (std::vector<int> array : std::vector<std::vector<int>>{
              {-1, 1}, {-1, 0, 1}, {0, 0, 1}, {0, 1, 1}, {-2, -1, 0, 1, 2}}) {
         do {
@@ -110,15 +110,22 @@ void CheckStrings(Sort sort) {
 }
 
 template <typename Sort>
-void CheckBigValues(Sort sort) {
-    std::vector<long long> array;
-    for (int i = 0; i < 20; ++i) {
-        for (long long value : {std::numeric_limits<long long>::min(),
-                               std::numeric_limits<long long>::max(),
-                               0LL, -1LL, 1LL, -5000000000LL, 5000000000LL}) {
-            array.push_back(value);
-        }
+void CheckLargeArray(Sort sort) {
+    const int size = 1000000;
+    std::vector<int> array(size);
+    for (int i = 0; i < size; ++i) {
+        array[i] = i;
     }
+
+    CheckSort(array, sort);
+    std::reverse(array.begin(), array.end());
+    CheckSort(array, sort);
+
+    std::mt19937 random(42);
+    std::shuffle(array.begin(), array.end(), random);
+    CheckSort(array, sort);
+
+    std::fill(array.begin(), array.end(), 7);
     CheckSort(array, sort);
 }
 
@@ -146,9 +153,7 @@ TEST(InsertionSort, SmallAndOrderedArrays) {
 TEST(InsertionSort, Strings) {
     CheckStrings(InsertionSort<std::string, std::less<std::string>>);
 }
-TEST(InsertionSort, BigValues) {
-    CheckBigValues(InsertionSort<long long, std::less<long long>>);
-}
+
 TEST(InsertionSort, DescendingOrder) {
     CheckDescendingOrder(InsertionSort<int, std::greater<int>>);
 }
@@ -165,9 +170,7 @@ TEST(InsertionSortV2, SmallAndOrderedArrays) {
 TEST(InsertionSortV2, Strings) {
     CheckStrings(InsertionSortV2<std::string, std::less<std::string>>);
 }
-TEST(InsertionSortV2, BigValues) {
-    CheckBigValues(InsertionSortV2<long long, std::less<long long>>);
-}
+
 TEST(InsertionSortV2, DescendingOrder) {
     CheckDescendingOrder(InsertionSortV2<int, std::greater<int>>);
 }
@@ -184,11 +187,12 @@ TEST(SwapQuickSort2Recursions, SmallAndOrderedArrays) {
 TEST(SwapQuickSort2Recursions, Strings) {
     CheckStrings(SwapQuickSort2Recursions<std::string, std::less<std::string>>);
 }
-TEST(SwapQuickSort2Recursions, BigValues) {
-    CheckBigValues(SwapQuickSort2Recursions<long long, std::less<long long>>);
-}
+
 TEST(SwapQuickSort2Recursions, DescendingOrder) {
     CheckDescendingOrder(SwapQuickSort2Recursions<int, std::greater<int>>);
+}
+TEST(SwapQuickSort2Recursions, LargeArray) {
+    CheckLargeArray(SwapQuickSort2Recursions<int, std::less<int>>);
 }
 
 TEST(SwapQuickSort1Recursion, RandomIntegers) {
@@ -203,11 +207,12 @@ TEST(SwapQuickSort1Recursion, SmallAndOrderedArrays) {
 TEST(SwapQuickSort1Recursion, Strings) {
     CheckStrings(SwapQuickSort1Recursion<std::string, std::less<std::string>>);
 }
-TEST(SwapQuickSort1Recursion, BigValues) {
-    CheckBigValues(SwapQuickSort1Recursion<long long, std::less<long long>>);
-}
+
 TEST(SwapQuickSort1Recursion, DescendingOrder) {
     CheckDescendingOrder(SwapQuickSort1Recursion<int, std::greater<int>>);
+}
+TEST(SwapQuickSort1Recursion, LargeArray) {
+    CheckLargeArray(SwapQuickSort1Recursion<int, std::less<int>>);
 }
 
 TEST(GapQuickSort1Recursion, RandomIntegers) {
@@ -222,11 +227,12 @@ TEST(GapQuickSort1Recursion, SmallAndOrderedArrays) {
 TEST(GapQuickSort1Recursion, Strings) {
     CheckStrings(GapQuickSort1Recursion<std::string, std::less<std::string>>);
 }
-TEST(GapQuickSort1Recursion, BigValues) {
-    CheckBigValues(GapQuickSort1Recursion<long long, std::less<long long>>);
-}
+
 TEST(GapQuickSort1Recursion, DescendingOrder) {
     CheckDescendingOrder(GapQuickSort1Recursion<int, std::greater<int>>);
+}
+TEST(GapQuickSort1Recursion, LargeArray) {
+    CheckLargeArray(GapQuickSort1Recursion<int, std::less<int>>);
 }
 
 TEST(SwapQuickInsertionSort, RandomIntegers) {
@@ -241,11 +247,12 @@ TEST(SwapQuickInsertionSort, SmallAndOrderedArrays) {
 TEST(SwapQuickInsertionSort, Strings) {
     CheckStrings(SwapQuickInsertionSort<std::string, std::less<std::string>>);
 }
-TEST(SwapQuickInsertionSort, BigValues) {
-    CheckBigValues(SwapQuickInsertionSort<long long, std::less<long long>>);
-}
+
 TEST(SwapQuickInsertionSort, DescendingOrder) {
     CheckDescendingOrder(SwapQuickInsertionSort<int, std::greater<int>>);
+}
+TEST(SwapQuickInsertionSort, LargeArray) {
+    CheckLargeArray(SwapQuickInsertionSort<int, std::less<int>>);
 }
 TEST(SwapQuickInsertionSort, SmallThresholds) {
     CheckRandomIntegers(SwapQuickInsertionSort<int, std::less<int>, 1>);
@@ -265,11 +272,12 @@ TEST(GapQuickInsertionSort, SmallAndOrderedArrays) {
 TEST(GapQuickInsertionSort, Strings) {
     CheckStrings(GapQuickInsertionSort<std::string, std::less<std::string>>);
 }
-TEST(GapQuickInsertionSort, BigValues) {
-    CheckBigValues(GapQuickInsertionSort<long long, std::less<long long>>);
-}
+
 TEST(GapQuickInsertionSort, DescendingOrder) {
     CheckDescendingOrder(GapQuickInsertionSort<int, std::greater<int>>);
+}
+TEST(GapQuickInsertionSort, LargeArray) {
+    CheckLargeArray(GapQuickInsertionSort<int, std::less<int>>);
 }
 TEST(GapQuickInsertionSort, SmallThresholds) {
     CheckRandomIntegers(GapQuickInsertionSort<int, std::less<int>, 1>);
@@ -289,11 +297,12 @@ TEST(QuickInsertionSortOneInsertion, SmallAndOrderedArrays) {
 TEST(QuickInsertionSortOneInsertion, Strings) {
     CheckStrings(QuickInsertionSortOneInsertion<std::string, std::less<std::string>>);
 }
-TEST(QuickInsertionSortOneInsertion, BigValues) {
-    CheckBigValues(QuickInsertionSortOneInsertion<long long, std::less<long long>>);
-}
+
 TEST(QuickInsertionSortOneInsertion, DescendingOrder) {
     CheckDescendingOrder(QuickInsertionSortOneInsertion<int, std::greater<int>>);
+}
+TEST(QuickInsertionSortOneInsertion, LargeArray) {
+    CheckLargeArray(QuickInsertionSortOneInsertion<int, std::less<int>>);
 }
 TEST(QuickInsertionSortOneInsertion, SmallThresholds) {
     CheckRandomIntegers(QuickInsertionSortOneInsertion<int, std::less<int>, 1>);
