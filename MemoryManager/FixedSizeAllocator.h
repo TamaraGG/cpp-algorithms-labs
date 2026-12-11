@@ -37,7 +37,6 @@ namespace FixedSizeAllocator
             byte page_statuses_[kRegionSize / kPageSize];
         };
 
-        size_t os_page_size_;
         size_t data_offset_;
         RegionHeader* regions_list_;
 
