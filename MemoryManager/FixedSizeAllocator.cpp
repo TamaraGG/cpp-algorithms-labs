@@ -10,6 +10,7 @@
 #include <new>
 #include <ranges>
 
+using namespace FixedSizeAllocator;
 
 // PAGE HEAP
 
