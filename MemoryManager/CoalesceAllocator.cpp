@@ -183,15 +183,13 @@ namespace CoalesceAllocator {
     }
 
     void CoalesceAllocator::RemoveFromFreeList(FreeBlock* block, size_t size_class_idx) {
-        if (block->next_ == nullptr && block->prev_ == nullptr) {
-            free_lists_[size_class_idx] = nullptr;
+        if (block->prev_ != nullptr) {
+            block->prev_->next_ = block->next_;
         } else {
-            if (block->next_ != nullptr) {
-                block->next_->prev_ = block->prev_;
-            }
-            if (block->prev_ != nullptr) {
-                block->prev_->next_ = block->next_;
-            }
+            free_lists_[size_class_idx] = block->next_;
+        }
+        if (block->next_ != nullptr) {
+            block->next_->prev_ = block->prev_;
         }
 
         block->prev_ = nullptr;
@@ -199,16 +197,19 @@ namespace CoalesceAllocator {
     }
 
     void CoalesceAllocator::AddToFreeList(FreeBlock* block, size_t size_class_idx) {
-        if (free_lists_[size_class_idx] != nullptr) {
-            free_lists_[size_class_idx]->prev_ = block;
+        auto*& head = free_lists_[size_class_idx];
+        block->prev_ = nullptr;
+        block->next_ = head;
+        if (head != nullptr) {
+            head->prev_ = block;
         }
-        free_lists_[size_class_idx] = block;
+        head = block;
     }
 
     CoalesceAllocator::FreeBlock* CoalesceAllocator::FindFreeBlock(size_t size) const {
         size_t size_class_idx = GetClassIndex(size);
 
-        while (size_class_idx != kNumberOfClasses) {
+        while (size_class_idx <= kNumberOfClasses) {
             FreeBlock* free_block = free_lists_[size_class_idx];
             while (free_block != nullptr) {
 
