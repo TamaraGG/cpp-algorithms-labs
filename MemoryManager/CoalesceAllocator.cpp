@@ -33,7 +33,7 @@ namespace CoalesceAllocator {
     }
 
     void CoalesceAllocator::BlockHeader::SetIsAllocated(bool allocated) {
-        size_and_flags_ |= allocated ? kAllocated : 0u;
+        size_and_flags_ = (size_and_flags_ & ~kAllocated) | (allocated ? kAllocated : 0u);
     }
 
     CoalesceAllocator::CoalesceAllocator() : regions_list_(nullptr), free_lists_{nullptr}  {
