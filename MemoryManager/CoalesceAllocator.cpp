@@ -49,7 +49,8 @@ namespace CoalesceAllocator {
     }
 
     void CoalesceAllocator::Init() {
-        ReserveRegion();
+        void* region = ReserveRegion();
+        assert(region != nullptr);
     }
 
     void CoalesceAllocator::Destroy() {
