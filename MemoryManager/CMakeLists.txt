@@ -8,7 +8,9 @@ add_executable(MemoryManager main.cpp
         MemoryAllocator.cpp
         MemoryAllocator.h
         FixedSizeAllocator.cpp
-        FixedSizeAllocator.h)
+        FixedSizeAllocator.h
+        CoalesceAllocator.cpp
+        CoalesceAllocator.h)
 
 #include(FetchContent)
 #FetchContent_Declare(

@@ -1,0 +1,92 @@
+//
+// Created by gonch2 on 11.12.2026.
+//
+
+#ifndef LABS_COALESCEALLOCATOR_H
+#define LABS_COALESCEALLOCATOR_H
+#include <bit>
+#include <cstddef>
+#include <cstdint>
+
+using std::size_t, std::bit_width;
+
+namespace CoalesceAllocator
+{
+
+    class CoalesceAllocator {
+        struct RegionHeader {
+            RegionHeader* next_;
+        };
+
+        struct BlockHeader {
+        private:
+            static constexpr std::uint32_t kAllocated = 0b001;
+            static constexpr std::uint32_t kFlagsMask = 0b111;
+
+            uint32_t size_and_flags_ = 0;
+            uint32_t prev_size_ = 0;
+        public:
+            void Set(uint32_t size, bool allocated);
+            uint32_t GetSize() const;
+            bool IsAllocated() const;
+            void SetIsAllocated(bool allocated);
+            void SetPrevSize(uint32_t prev_size);
+            uint32_t GetPrevSize() const;
+        };
+
+        struct FreeBlock {
+            BlockHeader header_;
+            FreeBlock* prev_ = nullptr;
+            FreeBlock* next_ = nullptr;
+        };
+
+        struct AllocatedBlock {
+            BlockHeader header_;
+        };
+
+        static constexpr size_t kRegionSize = 16 * 1024 * 1024;
+        static constexpr size_t kRegionBlockSize = kRegionSize + sizeof(BlockHeader);
+        static constexpr size_t kMinBlockSize = sizeof(FreeBlock);  // 24
+        static constexpr size_t kMaxRequestSize = 10 * 1024 * 1024;
+        static constexpr size_t kMaxClassBlockSize = kMaxRequestSize + sizeof(BlockHeader);
+
+        static constexpr size_t kNumberOfClasses = 256;
+        static constexpr size_t kNumberOfLists = kNumberOfClasses + 1;
+
+        static constexpr size_t kClassWidth = (kMaxClassBlockSize - kMinBlockSize) / kNumberOfClasses + 1;
+
+        static constexpr int kFirstClass = bit_width(kMinBlockSize);
+
+        size_t data_offset_;
+
+        RegionHeader* regions_list_;
+        FreeBlock* free_lists_[kNumberOfLists];
+
+        size_t live_blocks_ = 0;
+
+    public:
+        CoalesceAllocator();
+        ~CoalesceAllocator();
+
+        void Init();
+        void Destroy();
+
+        void* Allocate(size_t size);
+        void Free(void* ptr);
+
+    private:
+        void* ReserveRegion();
+        static size_t GetClassIndex(size_t block_size);
+        FreeBlock* SplitBlock(FreeBlock* free_block, size_t required_size);
+        void UpdateNextBlockPrevSize(BlockHeader* block) const;
+        void RemoveFromFreeList(FreeBlock* block, size_t size_class_idx);
+        void AddToFreeList(FreeBlock* block, size_t size_class_idx);
+        FreeBlock* FindFreeBlock(size_t size) const;
+        static size_t FullBlockSize(size_t size);
+
+    };
+
+
+}
+
+#endif //LABS_COALESCEALLOCATOR_H
