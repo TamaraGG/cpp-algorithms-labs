@@ -247,7 +247,7 @@ namespace fixed_size_allocator {
 
     void FSA::Free(void* ptr, Page::PageMetadata* page_meta) {
 
-        if (CheckBlockBeforeFree(ptr, page_meta)) {
+        if (!CheckBlockBeforeFree(ptr, page_meta)) {
             return;
         }
 
