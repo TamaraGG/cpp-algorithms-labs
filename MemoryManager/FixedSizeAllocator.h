@@ -9,7 +9,7 @@
 
 using std::size_t, std::byte;
 
-namespace FixedSizeAllocator
+namespace fixed_size_allocator
 {
     struct Page {
         struct PageMetadata {

@@ -10,8 +10,7 @@
 
 using std::size_t, std::bit_width;
 
-namespace CoalesceAllocator
-{
+namespace coalesce_allocator {
 
     class CoalesceAllocator {
         struct RegionHeader {

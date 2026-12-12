@@ -9,7 +9,8 @@
 
 using std::uint32_t;
 
-namespace CoalesceAllocator {
+namespace coalesce_allocator {
+
     void CoalesceAllocator::BlockHeader::Set(uint32_t size, bool allocated) {
         assert((size & kFlagsMask) == 0);
         size_and_flags_ = size | (allocated ? kAllocated : 0u);
@@ -103,6 +104,7 @@ namespace CoalesceAllocator {
         }
         free_block->header_.SetIsAllocated(true);
 
+        ++live_blocks_;
         return reinterpret_cast<std::byte*>(free_block) + sizeof(BlockHeader);
     }
 
@@ -132,6 +134,7 @@ namespace CoalesceAllocator {
                 FreeBlock* coalesced_block = Coalesce(free_block);
                 AddToFreeList(coalesced_block, size_class_idx);
 
+                --live_blocks_;
                 return;
             }
 

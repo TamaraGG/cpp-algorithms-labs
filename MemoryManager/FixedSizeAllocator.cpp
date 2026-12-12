@@ -10,8 +10,7 @@
 #include <new>
 #include <ranges>
 
-namespace FixedSizeAllocator
-{
+namespace fixed_size_allocator {
     // PAGE HEAP
 
     PageHeap::PageHeap() : regions_list_(nullptr) {
