@@ -8,32 +8,6 @@
 #include <type_traits>
 #include <utility>
 
-// Integer benchmark counters: only comparators carrying statistics enable them.
-// Ordinary std::less<int> instantiations compile without instrumentation.
-struct SortStatistics {
-    std::uint64_t comparisons = 0;
-    std::uint64_t swaps = 0;
-    std::uint64_t moves = 0;
-    std::uint64_t copies = 0;
-    int max_depth = 0;
-};
-
-template <typename Comp>
-void CountTransfers(const Comp& comparator, int moves, int copies = 0) {
-    if constexpr (requires { comparator.statistics; }) {
-        comparator.statistics->moves += moves;
-        comparator.statistics->copies += copies;
-    }
-}
-
-template <typename Comp>
-void CountRecursion(Comp& comparator) {
-    if constexpr (requires { comparator.depth; comparator.statistics; }) {
-        ++comparator.depth;
-        comparator.statistics->max_depth =
-            std::max(comparator.statistics->max_depth, comparator.depth);
-    }
-}
 
 template <typename F, typename T>
 concept Comparator = std::invocable<F, const T&, const T&> &&
@@ -51,7 +25,7 @@ template <typename T>
 concept Sortable = MoveSortable<T> || CopySortable<T>;
 
 template <typename T>
-constexpr decltype(auto) MoveOrCopy(T& value) noexcept {
+decltype(auto) MoveOrCopy(T& value) noexcept {
     if constexpr (MoveSortable<T>) {
         return std::move(value);
     } else {
@@ -67,11 +41,9 @@ T* InsertionSort(T* array, int size, Comp comparator) {
 
     for (T* p = array + 1; p < array + size; ++p) {
         T key_copy = MoveOrCopy(*p);
-        CountTransfers(comparator, 2); // Key extraction and final placement.
         T* s = p;
         for (; s > array && comparator(key_copy, *(s - 1)); --s) {
             *s = MoveOrCopy(*(s - 1));
-            CountTransfers(comparator, 1);
         }
         *s = MoveOrCopy(key_copy);
     }
@@ -90,11 +62,9 @@ T* InsertionSortV2(T* array, int size, Comp comparator) {
             continue;
         }
         T key_copy = MoveOrCopy(*p);
-        CountTransfers(comparator, 2);
         T* s = p;
         for (; s > array && comparator(key_copy, *(s - 1)); --s) {
             *s = MoveOrCopy(*(s - 1));
-            CountTransfers(comparator, 1);
         }
         *s = MoveOrCopy(key_copy);
     }
@@ -150,7 +120,6 @@ T* HoarePartition(T* array, int size, Comp comparator) {
     }
 
     const T pivot = *mid;
-    CountTransfers(comparator, 0, 1);
 
     T* left = array;
     T* right = array + size - 1;
@@ -170,7 +139,6 @@ template <SwapSortable T, Comparator<T> Comp>
 void SwapQuickSort2Recursions(T* array, int size, Comp comparator) {
     if (array == nullptr || size <= 1) { return; }
     assert(!comparator(*array, *array));
-    CountRecursion(comparator);
     if (size == 2) {
         if (comparator(*(array + 1), *array)) {
             Swap(*array, *(array + 1), comparator);
@@ -192,7 +160,6 @@ template <SwapSortable T, Comparator<T> Comp>
 void SwapQuickSort1Recursion(T* array, int size, Comp comparator) {
     if (array == nullptr || size <= 1) {return;}
     assert(!comparator(*array, *array));
-    CountRecursion(comparator);
 
     while (size > 1) {
         if (size == 2) {
@@ -241,7 +208,6 @@ T* GapPartition(T* array, int size, Comp comparator) {
     }
 
     const T pivot = *array;
-    CountTransfers(comparator, 0, 1);
 
     T* left = array;
     T* right = array + size;
@@ -262,7 +228,6 @@ template <GapSortable T, Comparator<T> Comp>
 void GapQuickSort1Recursion(T* array, int size, Comp comparator) {
     if (array == nullptr || size <= 1) {return;}
     assert(!comparator(*array, *array));
-    CountRecursion(comparator);
 
     while (size > 1) {
         if (size == 2) {
@@ -295,23 +260,12 @@ void SwapQuickInsertionSort(T* array, int size, Comp comparator) {
 
     if (array == nullptr || size <= 1) {return;}
     assert(!comparator(*array, *array));
-    CountRecursion(comparator);
 
     while (size > 1) {
         if (size <= ThresholdInsertionsSize) {
             InsertionSort(array, size, comparator);
             return;
         }
-
-        // нормально ли удалить это из этой сортировки? случай, когда threshold_insertions_size = 1 или 2
-        // вряд ли частый.
-        //
-        // if (size == 2) {
-        //     if (comparator(*(array + 1), *array)) {
-        //         Swap(*array, *(array + 1));
-        //     }
-        //     return;
-        // }
 
         if (size == 2) {
             if (comparator(*(array + 1), *array)) {
@@ -321,10 +275,6 @@ void SwapQuickInsertionSort(T* array, int size, Comp comparator) {
         }
 
         T* partition_boundary = HoarePartition(array, size, comparator);
-        // тут аналогично думаю, надо удалить
-        // if (size == 3) {
-        //     return;
-        // }
 
         if (size == 3) {
             return;
@@ -349,7 +299,6 @@ void GapQuickInsertionSort(T* array, int size, Comp comparator) {
 
     if (array == nullptr || size <= 1) {return;}
     assert(!comparator(*array, *array));
-    CountRecursion(comparator);
 
     while (size > 1) {
         if (size <= ThresholdInsertionsSize) {
@@ -383,7 +332,6 @@ void GapQuickInsertionSort(T* array, int size, Comp comparator) {
 template <SwapSortable T, Comparator<T> Comp, int ThresholdInsertionsSize>
 void PartitionForInsertionSort(T* array, int size, Comp comparator) {
     if (size <= 1) {return;}
-    CountRecursion(comparator);
 
     while (size > ThresholdInsertionsSize) {
 
