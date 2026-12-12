@@ -247,6 +247,10 @@ namespace fixed_size_allocator {
 
     void FSA::Free(void* ptr, Page::PageMetadata* page_meta) {
 
+        if (CheckBlockBeforeFree(ptr, page_meta)) {
+            return;
+        }
+
         *static_cast<uint16_t*>(ptr) = page_meta->next_free_block_idx_;
 
         page_meta->next_free_block_idx_ = (static_cast<char*>(ptr)
@@ -329,6 +333,29 @@ namespace fixed_size_allocator {
             page_meta->prev_ = nullptr;
             page_meta->next_ = nullptr;
         }
+    }
+
+    bool FSA::CheckBlockBeforeFree(void* ptr, const Page::PageMetadata* page_meta) const {
+        const char* page = static_cast<const char*>(page_meta->page_);
+        const std::uintptr_t offset = reinterpret_cast<std::uintptr_t>(ptr)
+            - reinterpret_cast<std::uintptr_t>(page);
+        const size_t index = offset / block_size_;
+
+        if (offset % block_size_ != 0 || index >= page_meta->num_initialized_blocks_) {
+            assert(false && "Invalid block pointer");
+            return false;
+        }
+
+        uint16_t free_idx = page_meta->next_free_block_idx_;
+        while (free_idx < page_meta->num_initialized_blocks_) {
+            if (free_idx == index) {
+                assert(false && "Block is already free");
+                return false;
+            }
+            free_idx = *reinterpret_cast<const uint16_t*>(page + free_idx * block_size_);
+        }
+
+        return true;
     }
 
     // FSA HEAP

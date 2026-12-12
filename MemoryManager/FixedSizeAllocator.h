@@ -82,6 +82,8 @@ namespace fixed_size_allocator
         void RemovePageFromFreeList(Page::PageMetadata* page);
         void AddPageToFreeList(Page::PageMetadata* page_meta);
 
+        bool CheckBlockBeforeFree(void* ptr, const Page::PageMetadata* page_meta) const;
+
         // PageMetadata* GetPage(void* ptr) const;
         // PageMetadata* GetFirstPage() const;
     };
