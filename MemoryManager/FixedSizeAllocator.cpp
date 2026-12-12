@@ -246,9 +246,14 @@ namespace fixed_size_allocator {
     }
 
     void FSA::Free(void* ptr, Page::PageMetadata* page_meta) {
+        if (!TryFree(ptr, page_meta)) {
+            assert(false && "Pointer does not refer to an allocated FSA block");
+        }
+    }
 
+    bool FSA::TryFree(void* ptr, Page::PageMetadata* page_meta) {
         if (!CheckBlockBeforeFree(ptr, page_meta)) {
-            return;
+            return false;
         }
 
         *static_cast<uint16_t*>(ptr) = page_meta->next_free_block_idx_;
@@ -266,6 +271,7 @@ namespace fixed_size_allocator {
             page_heap_->ReturnPage(page_meta->page_)) {
             RemovePageFromFreeList(page_meta);
         }
+        return true;
     }
 
     Page::PageMetadata* FSA::AddPage() {
@@ -395,18 +401,23 @@ namespace fixed_size_allocator {
     }
 
     void FSAHeap::Free(void* ptr) {
+        if (!TryFree(ptr)) {
+            assert(false && "Pointer does not refer to an allocated FSA block");
+        }
+    }
+
+    bool FSAHeap::TryFree(void* ptr) {
         Page::PageMetadata* page_meta = page_heap_.GetPageMetadata(ptr);
 
         if (page_meta == nullptr) {
-            assert(false && "Pointer does not belong to an active page");
-            return;
+            return false;
         }
 
         for (size_t i = 0; i < kNumFSA; ++i) {
             if (kFSASizes[i] == page_meta->block_size_) {
-                fsa_list_[i].Free(ptr, page_meta);
-                return;
+                return fsa_list_[i].TryFree(ptr, page_meta);
             }
         }
+        return false;
     }
 }

@@ -109,6 +109,12 @@ namespace coalesce_allocator {
     }
 
     void CoalesceAllocator::Free(void* ptr) {
+        if (!TryFree(ptr)) {
+            assert(false && "Pointer does not refer to an allocated coalesce block.");
+        }
+    }
+
+    bool CoalesceAllocator::TryFree(void* ptr) {
         const auto address = reinterpret_cast<std::uintptr_t>(ptr);
         for (auto* region = regions_list_; region != nullptr; region = region->next_) {
             const auto begin = reinterpret_cast<std::uintptr_t>(region) + data_offset_;
@@ -117,31 +123,25 @@ namespace coalesce_allocator {
             }
 
             BlockHeader* block = FindBlockInRegion(region, ptr);
-            if (block != nullptr && block->IsAllocated()) {
-                block->SetIsAllocated(false);
-
-                void* p = reinterpret_cast<std::byte*>(block);
-
-                uint32_t block_size = block->GetSize();
-                uint32_t prev_block_size = block->GetPrevSize();
-
-                auto* free_block = new(p) FreeBlock{};
-
-                free_block->header_.Set(block_size, false);
-                free_block->header_.SetPrevSize(prev_block_size);
-
-                FreeBlock* coalesced_block = Coalesce(free_block);
-                AddToFreeList(coalesced_block, GetClassIndex(coalesced_block->header_.GetSize()));
-
-                --live_blocks_;
-                return;
+            if (block == nullptr || !block->IsAllocated()) {
+                return false;
             }
 
-            assert(false && "Pointer does not refer to the start of an allocated block.");
-            return;
+            uint32_t block_size = block->GetSize();
+            uint32_t prev_block_size = block->GetPrevSize();
+
+            auto* free_block = new(block) FreeBlock{};
+            free_block->header_.Set(block_size, false);
+            free_block->header_.SetPrevSize(prev_block_size);
+
+            FreeBlock* coalesced_block = Coalesce(free_block);
+            AddToFreeList(coalesced_block, GetClassIndex(coalesced_block->header_.GetSize()));
+
+            --live_blocks_;
+            return true;
         }
 
-        assert(false && "Pointer does not belong to a coalesce region.");
+        return false;
     }
 
     CoalesceAllocator::BlockHeader* CoalesceAllocator::FindBlockInRegion(

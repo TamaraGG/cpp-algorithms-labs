@@ -75,6 +75,7 @@ namespace fixed_size_allocator
         void Destroy();
         void* Allocate();
         void Free(void* ptr, Page::PageMetadata* page_meta);
+        bool TryFree(void* ptr, Page::PageMetadata* page_meta);
 
     private:
         Page::PageMetadata* AddPage();
@@ -96,6 +97,8 @@ namespace fixed_size_allocator
         FSA fsa_list_[kNumFSA];
 
     public:
+        static constexpr size_t kMaxRequestSize = kFSASizes[kNumFSA - 1];
+
         FSAHeap();
 
         void Init();
@@ -103,6 +106,7 @@ namespace fixed_size_allocator
 
         void* Allocate(size_t size);
         void Free(void* ptr);
+        bool TryFree(void* ptr);
     };
 }
 

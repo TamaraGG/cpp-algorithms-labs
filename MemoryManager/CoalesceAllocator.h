@@ -13,6 +13,11 @@ using std::size_t, std::bit_width;
 namespace coalesce_allocator {
 
     class CoalesceAllocator {
+    public:
+        static constexpr size_t kMaxRequestSize = 10 * 1024 * 1024;
+        static constexpr size_t kBlockAlignment = 8;
+
+    private:
         struct RegionHeader {
             RegionHeader* next_;
         };
@@ -46,9 +51,7 @@ namespace coalesce_allocator {
 
         static constexpr size_t kRegionSize = 16 * 1024 * 1024;
         static constexpr size_t kRegionBlockSize = kRegionSize + sizeof(BlockHeader);
-        static constexpr size_t kBlockAlignment = 8;
         static constexpr size_t kMinBlockSize = sizeof(FreeBlock);  // 24
-        static constexpr size_t kMaxRequestSize = 10 * 1024 * 1024;
         static constexpr size_t kMaxClassBlockSize = kMaxRequestSize + sizeof(BlockHeader);
 
         static constexpr size_t kNumberOfClasses = 256;
@@ -79,6 +82,7 @@ namespace coalesce_allocator {
 
         void* Allocate(size_t size);
         void Free(void* ptr);
+        bool TryFree(void* ptr);
 
     private:
         void* ReserveRegion();
