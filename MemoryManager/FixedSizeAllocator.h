@@ -7,7 +7,7 @@
 #include <cstddef>
 #include <cstdint>
 
-using std::size_t, std::byte;
+using std::size_t;
 
 namespace fixed_size_allocator
 {
@@ -34,7 +34,7 @@ namespace fixed_size_allocator
             RegionHeader* next_;
             uint16_t last_commited_page_idx_;
             uint16_t num_free_pages_;
-            byte page_statuses_[kRegionSize / kPageSize];
+            std::byte page_statuses_[kRegionSize / kPageSize];
         };
 
         size_t data_offset_;
