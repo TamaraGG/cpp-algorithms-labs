@@ -87,6 +87,9 @@ void MemoryAllocator::Free(void* ptr) {
 
 void MemoryAllocator::DumpStat() const {
     assert(initialized_);
+
+    std::cout << "\n==== DUMP STAT ====\n";
+
     fsa_.DumpStat();
     ca_.DumpStat();
 
@@ -103,6 +106,9 @@ void MemoryAllocator::DumpStat() const {
 
 void MemoryAllocator::DumpBlocks() const {
     assert(initialized_);
+
+    std::cout << "\n\n==== DUMP BLOCKS ====\n";
+
     fsa_.DumpBlocks();
     ca_.DumpBlocks();
 
