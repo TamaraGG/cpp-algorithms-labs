@@ -87,15 +87,14 @@ namespace fixed_size_allocator {
                 assert(offset  % kPageSize == 0);
                 assert(region->page_statuses_[page_idx] == std::byte{1});
 
-                region->page_statuses_[page_idx] = std::byte{0};
-                ++region->num_free_pages_;
-
                 if (!VirtualFree(GetPageAddress(region, page_idx), kPageSize, MEM_DECOMMIT)) {
                     assert(false && "Failed to decommit page");
                     return;
                 }
+
                 region->page_statuses_[page_idx] = std::byte{0};
                 ++region->num_free_pages_;
+
                 return;
             }
             region = region->next_;
@@ -130,8 +129,14 @@ namespace fixed_size_allocator {
         char* p = static_cast<char*>(VirtualAlloc(
             nullptr, data_offset_ + kRegionSize,MEM_RESERVE, PAGE_READWRITE));
 
+        if (p == nullptr) {
+            assert(false && "Failed to reserve memory for region in Page Head (FSA).");
+            return nullptr;
+        }
+
         if (!VirtualAlloc(p, data_offset_, MEM_COMMIT, PAGE_READWRITE)) {
             assert(false && "Failed to commit region's metadata memory.");
+            VirtualFree(p, 0, MEM_RELEASE);
             return nullptr;
         }
 
@@ -152,23 +157,20 @@ namespace fixed_size_allocator {
 
 
     uint16_t PageHeap::FindFreePageIdx(const RegionHeader* region) {
-        for (uint16_t free_page_idx = region->last_commited_page_idx_ + 1;
-             free_page_idx < GetPagesCount();
-             ++free_page_idx) {
+        const uint16_t count = GetPagesCount();
+        uint16_t page_idx = region->last_commited_page_idx_;
 
-            if (region->page_statuses_[free_page_idx] == std::byte{0}) {
-                return free_page_idx;
-            }}
+        for (std::uint16_t visited = 0; visited < count; ++visited) {
+            ++page_idx;
+            if (page_idx >= count) {
+                page_idx = 0;
+            }
 
-        for (uint16_t free_page_idx = 0;
-             free_page_idx < region->last_commited_page_idx_;
-             ++free_page_idx) {
-
-            if (region->page_statuses_[free_page_idx] == std::byte{0}) {
-                return free_page_idx;
-            }}
-
-        return GetPagesCount();
+            if (region->page_statuses_[page_idx] == std::byte{0}) {
+                return page_idx;
+            }
+        }
+        return count;
     }
 
     uint16_t PageHeap::GetPagesCount() {
@@ -243,16 +245,15 @@ namespace fixed_size_allocator {
 
     void FSA::Free(void* ptr, Page::PageMetadata* page_meta) {
 
-        if (page_meta->num_free_blocks_ == 0) {
-            AddPageToFreeList(page_meta);
-        }
-
         *static_cast<uint16_t*>(ptr) = page_meta->next_free_block_idx_;
 
         page_meta->next_free_block_idx_ = (static_cast<char*>(ptr)
             - static_cast<char*>(page_meta->page_)) / block_size_;
 
         ++page_meta->num_free_blocks_;
+        if (page_meta->num_free_blocks_ == 1) {
+            AddPageToFreeList(page_meta);
+        }
 
         if (page_meta->num_free_blocks_ == num_blocks_per_page_) {
             RemovePageFromFreeList(page_meta);
@@ -278,8 +279,6 @@ namespace fixed_size_allocator {
     }
 
     void FSA::RemovePageFromFreeList(Page::PageMetadata* page) {
-        assert(page->num_free_blocks_ == num_blocks_);
-        assert(page->num_initialized_blocks_ == num_blocks_);
 
         if (page->prev_ != nullptr) {
             page->prev_->next_ = page->next_;
@@ -294,9 +293,6 @@ namespace fixed_size_allocator {
 
         page->prev_ = nullptr;
         page->next_ = nullptr;
-        page->next_free_block_idx_ = num_blocks_per_page_;
-        page->num_free_blocks_ = 0;
-        page->num_initialized_blocks_ = num_blocks_per_page_;
     }
 
     void FSA::AddPageToFreeList(Page::PageMetadata* page_meta) {
@@ -306,7 +302,6 @@ namespace fixed_size_allocator {
 
         if (tmp != nullptr) {
             while (tmp->next_ != nullptr) {
-                assert (tmp->page_ == page_meta->page_);
 
                 if (tmp->next_->page_ > page_meta->page_) {
                     page_meta->prev_ = tmp;
