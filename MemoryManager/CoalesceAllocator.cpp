@@ -15,6 +15,11 @@ namespace CoalesceAllocator {
         size_and_flags_ = size | (allocated ? kAllocated : 0u);
     }
 
+    void CoalesceAllocator::BlockHeader::SetSize(uint32_t size) {
+        assert((size & kFlagsMask) == 0);
+        size_and_flags_ = (size & ~kFlagsMask) | (size_and_flags_ & kFlagsMask);
+    }
+
     void CoalesceAllocator::BlockHeader::SetPrevSize(std::uint32_t size) {
         assert((size & kFlagsMask) == 0);
         prev_size_ = size;
@@ -101,9 +106,71 @@ namespace CoalesceAllocator {
         return reinterpret_cast<std::byte*>(free_block) + sizeof(BlockHeader);
     }
 
+    void CoalesceAllocator::Free(void* ptr) {
+        const auto address = reinterpret_cast<std::uintptr_t>(ptr);
+        for (auto* region = regions_list_; region != nullptr; region = region->next_) {
+            const auto begin = reinterpret_cast<std::uintptr_t>(region) + data_offset_;
+            if (address < begin + sizeof(BlockHeader) || address - begin >= kRegionBlockSize) {
+                continue;
+            }
+
+            BlockHeader* block = FindBlockInRegion(region, ptr);
+            if (block != nullptr && block->IsAllocated()) {
+                block->SetIsAllocated(false);
+
+                void* p = reinterpret_cast<std::byte*>(block);
+
+                uint32_t block_size = block->GetSize();
+                uint32_t prev_block_size = block->GetPrevSize();
+                size_t size_class_idx = GetClassIndex(block_size);
+
+                auto* free_block = new(p) FreeBlock{};
+
+                free_block->header_.Set(block_size, false);
+                free_block->header_.SetPrevSize(prev_block_size);
+
+                FreeBlock* coalesced_block = Coalesce(free_block);
+                AddToFreeList(coalesced_block, size_class_idx);
+
+                return;
+            }
+
+            assert(false && "Pointer does not refer to the start of an allocated block.");
+            return;
+        }
+
+        assert(false && "Pointer does not belong to a coalesce region.");
+    }
+
+    CoalesceAllocator::BlockHeader* CoalesceAllocator::FindBlockInRegion(
+        RegionHeader* region, const void* ptr
+    ) const {
+        auto* cursor = reinterpret_cast<std::byte*>(region) + data_offset_;
+        size_t remaining = kRegionBlockSize;
+
+        while (remaining >= sizeof(BlockHeader)) {
+            auto* header = reinterpret_cast<BlockHeader*>(cursor);
+            const size_t block_size = header->GetSize();
+            if (block_size < kMinBlockSize || block_size > remaining ||
+                block_size % kBlockAlignment != 0) {
+                return nullptr;
+            }
+
+            if (cursor + sizeof(BlockHeader) == ptr) {
+                return header;
+            }
+
+            cursor += block_size;
+            remaining -= block_size;
+        }
+
+        return nullptr;
+    }
+
     void* CoalesceAllocator::ReserveRegion() {
         char* p = static_cast<char*>(VirtualAlloc(
-            nullptr, data_offset_ + kRegionBlockSize, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE
+            nullptr, data_offset_ + kRegionBlockSize,
+            MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE
             ));
 
         if (p == nullptr) {
@@ -161,7 +228,7 @@ namespace CoalesceAllocator {
         return remainder;
     }
 
-    void CoalesceAllocator::UpdateNextBlockPrevSize(BlockHeader* block) const {
+    CoalesceAllocator::BlockHeader* CoalesceAllocator::GetNextBlockHeader(BlockHeader* block) const {
         const auto address = reinterpret_cast<std::uintptr_t>(block);
         for (auto* region = regions_list_; region != nullptr; region = region->next_) {
             const auto begin = reinterpret_cast<std::uintptr_t>(region) + data_offset_;
@@ -170,17 +237,23 @@ namespace CoalesceAllocator {
             }
 
             const size_t bytes_to_end = kRegionBlockSize - (address - begin);
-            const uint32_t block_size = block->GetSize();
-            assert(block_size <= bytes_to_end);
-            if (block_size < bytes_to_end) {
-                auto* next_address = reinterpret_cast<std::byte*>(block) + block_size;
-                auto* next = reinterpret_cast<BlockHeader*>(next_address);
-                next->SetPrevSize(block_size);
+            const size_t block_size = block->GetSize();
+            if (block_size == 0 || block_size > bytes_to_end ||
+                bytes_to_end - block_size < sizeof(BlockHeader)) {
+                return nullptr;
             }
-            return;
+
+            auto* next_address = reinterpret_cast<std::byte*>(block) + block_size;
+            return reinterpret_cast<BlockHeader*>(next_address);
         }
 
-        assert(false && "Block does not belong to a coalesce region.");
+        return nullptr;
+    }
+
+    void CoalesceAllocator::UpdateNextBlockPrevSize(BlockHeader* block) const {
+        if (auto* next = GetNextBlockHeader(block); next != nullptr) {
+            next->SetPrevSize(block->GetSize());
+        }
     }
 
     void CoalesceAllocator::RemoveFromFreeList(FreeBlock* block, size_t size_class_idx) {
@@ -226,9 +299,35 @@ namespace CoalesceAllocator {
     }
 
     size_t CoalesceAllocator::FullBlockSize(const size_t size) {
-        constexpr size_t kAlignment = 8;
-        const size_t aligned_size = (size + sizeof(BlockHeader) + kAlignment - 1) & ~(kAlignment - 1);
+        const size_t aligned_size =
+            (size + sizeof(BlockHeader) + kBlockAlignment - 1) & ~(kBlockAlignment - 1);
         return aligned_size < kMinBlockSize ? kMinBlockSize : aligned_size;
+    }
+
+    CoalesceAllocator::FreeBlock* CoalesceAllocator::Coalesce(FreeBlock* block) {
+        BlockHeader* header = &block->header_;
+        auto* next_header = GetNextBlockHeader(header);
+        if (header->GetPrevSize() != 0) {
+            auto* prev_header = reinterpret_cast<BlockHeader*>(
+                reinterpret_cast<std::byte*>(block) - header->GetPrevSize()
+                );
+            if (!prev_header->IsAllocated()) {
+                size_t new_size = header->GetSize() + prev_header->GetSize();
+                RemoveFromFreeList(reinterpret_cast<FreeBlock*>(prev_header), GetClassIndex(prev_header->GetSize()));
+                prev_header->SetSize(new_size);
+                header = prev_header;
+            }
+
+        }
+
+        if (next_header != nullptr && !next_header->IsAllocated()) {
+            size_t new_size = header->GetSize() + next_header->GetSize();
+            RemoveFromFreeList(reinterpret_cast<FreeBlock*>(next_header), GetClassIndex(next_header->GetSize()));
+            header->SetSize(new_size);
+        }
+
+        UpdateNextBlockPrevSize(header);
+        return reinterpret_cast<FreeBlock*>(header);
     }
 }
 

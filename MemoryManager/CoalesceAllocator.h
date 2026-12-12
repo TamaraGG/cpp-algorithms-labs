@@ -27,6 +27,7 @@ namespace CoalesceAllocator
             uint32_t prev_size_ = 0;
         public:
             void Set(uint32_t size, bool allocated);
+            void SetSize(uint32_t size);
             uint32_t GetSize() const;
             bool IsAllocated() const;
             void SetIsAllocated(bool allocated);
@@ -46,6 +47,7 @@ namespace CoalesceAllocator
 
         static constexpr size_t kRegionSize = 16 * 1024 * 1024;
         static constexpr size_t kRegionBlockSize = kRegionSize + sizeof(BlockHeader);
+        static constexpr size_t kBlockAlignment = 8;
         static constexpr size_t kMinBlockSize = sizeof(FreeBlock);  // 24
         static constexpr size_t kMaxRequestSize = 10 * 1024 * 1024;
         static constexpr size_t kMaxClassBlockSize = kMaxRequestSize + sizeof(BlockHeader);
@@ -76,13 +78,16 @@ namespace CoalesceAllocator
 
     private:
         void* ReserveRegion();
+        BlockHeader* FindBlockInRegion(RegionHeader* region, const void* ptr) const;
         static size_t GetClassIndex(size_t block_size);
         FreeBlock* SplitBlock(FreeBlock* free_block, size_t required_size);
+        BlockHeader* GetNextBlockHeader(BlockHeader* block) const;
         void UpdateNextBlockPrevSize(BlockHeader* block) const;
         void RemoveFromFreeList(FreeBlock* block, size_t size_class_idx);
         void AddToFreeList(FreeBlock* block, size_t size_class_idx);
         FreeBlock* FindFreeBlock(size_t size) const;
         static size_t FullBlockSize(size_t size);
+        FreeBlock* Coalesce(FreeBlock* block);
 
     };
 
