@@ -17,6 +17,20 @@
 namespace fixed_size_allocator {
     // PAGE HEAP
 
+    static bool IsBlockFree(const Page::PageMetadata& page, size_t index) {
+        const auto* address = static_cast<const std::byte*>(page.page_);
+        uint16_t free_idx = page.next_free_block_idx_;
+        while (free_idx < page.num_initialized_blocks_) {
+            if (free_idx == index) {
+                return true;
+            }
+            free_idx = *reinterpret_cast<const uint16_t*>(address + free_idx * page.block_size_);
+        }
+        return false;
+    }
+
+
+
     PageHeap::PageHeap() : regions_list_(nullptr) {
         SYSTEM_INFO sys_info;
         GetSystemInfo(&sys_info);
@@ -136,6 +150,26 @@ namespace fixed_size_allocator {
             const size_t committed_size = data_offset_ + (GetPagesCount() - region->num_free_pages_) * kPageSize;
             std::cout << region << ", reserved " << data_offset_ + kRegionSize
                       << " bytes, committed " << committed_size << " bytes\n";
+        }
+    }
+
+    void PageHeap::DumpBlocks() const {
+        std::cout << "-- FSA allocated blocks --\n";
+        for (auto* region = regions_list_; region != nullptr; region = region->next_) {
+            for (uint16_t page_idx = 0; page_idx < GetPagesCount(); ++page_idx) {
+                if (region->page_statuses_[page_idx] == std::byte{1}) {
+                    DumpPageBlocks(*GetPageMetadataAddress(region, page_idx));
+                }
+            }
+        }
+    }
+
+    void PageHeap::DumpPageBlocks(const Page::PageMetadata& page) {
+        const auto* address = static_cast<const std::byte*>(page.page_);
+        for (uint16_t index = 0; index < page.num_initialized_blocks_; ++index) {
+            if (!IsBlockFree(page, index)) {
+                std::cout << address + index * page.block_size_ << ", " << page.block_size_ << " bytes\n";
+            }
         }
     }
 #endif
@@ -369,24 +403,15 @@ namespace fixed_size_allocator {
     }
 
     bool FSA::CheckBlockBeforeFree(void* ptr, const Page::PageMetadata* page_meta) const {
-        const char* page = static_cast<const char*>(page_meta->page_);
         const std::uintptr_t offset = reinterpret_cast<std::uintptr_t>(ptr)
-            - reinterpret_cast<std::uintptr_t>(page);
+            - reinterpret_cast<std::uintptr_t>(page_meta->page_);
         const size_t index = offset / block_size_;
 
         if (offset % block_size_ != 0 || index >= page_meta->num_initialized_blocks_) {
             return false;
         }
 
-        uint16_t free_idx = page_meta->next_free_block_idx_;
-        while (free_idx < page_meta->num_initialized_blocks_) {
-            if (free_idx == index) {
-                return false;
-            }
-            free_idx = *reinterpret_cast<const uint16_t*>(page + free_idx * block_size_);
-        }
-
-        return true;
+        return !IsBlockFree(*page_meta, index);
     }
 
     // FSA HEAP
@@ -458,7 +483,7 @@ namespace fixed_size_allocator {
     }
 
     void FSAHeap::DumpBlocks() const {
-        
+        page_heap_.DumpBlocks();
     }
 #endif
 }

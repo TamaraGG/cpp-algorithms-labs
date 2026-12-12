@@ -8,6 +8,10 @@
 #include <new>
 #include <windows.h>
 
+#ifndef NDEBUG
+#include <iostream>
+#endif
+
 void* MemoryAllocator::DirectBlock::GetData() {
     return reinterpret_cast<std::byte*>(this) + kDirectDataOffset;
 }
@@ -66,6 +70,9 @@ void* MemoryAllocator::Alloc(size_t size) {
     }
 
     direct_blocks_ = new(ptr) DirectBlock{.next_ = direct_blocks_};
+#ifndef NDEBUG
+    direct_blocks_->size_ = size;
+#endif
     return direct_blocks_->GetData();
 }
 
@@ -79,11 +86,30 @@ void MemoryAllocator::Free(void* ptr) {
 #ifndef NDEBUG
 
 void MemoryAllocator::DumpStat() const {
+    assert(initialized_);
     fsa_.DumpStat();
     ca_.DumpStat();
+
+    std::cout << "\n===================\n";
+    std::cout << "-- Direct OS regions --\n";
+    size_t num_direct_blocks = 0;
+    for (const auto* block = direct_blocks_; block != nullptr; block = block->next_) {
+        std::cout << block << ", requested " << block->size_ + kDirectDataOffset << " bytes\n";
+        ++num_direct_blocks;
+    }
+    std::cout << "allocated " << num_direct_blocks << ", free 0\n";
+    std::cout << "===================\n";
 }
 
 void MemoryAllocator::DumpBlocks() const {
+    assert(initialized_);
+    fsa_.DumpBlocks();
+    ca_.DumpBlocks();
+
+    std::cout << "-- Direct OS blocks --\n";
+    for (auto* block = direct_blocks_; block != nullptr; block = block->next_) {
+        std::cout << block->GetData() << ", " << block->size_ << " bytes\n";
+    }
 }
 #endif
 

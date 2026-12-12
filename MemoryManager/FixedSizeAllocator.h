@@ -53,9 +53,14 @@ namespace fixed_size_allocator
 
 #ifndef NDEBUG
         void DumpStat() const;
+        void DumpBlocks() const;
 #endif
 
     private:
+#ifndef NDEBUG
+        static void DumpPageBlocks(const Page::PageMetadata& page);
+#endif
+
         RegionHeader* ReserveRegion();
         static uint16_t FindFreePageIdx(const RegionHeader* region);
         static uint16_t GetPagesCount();

@@ -86,11 +86,13 @@ namespace coalesce_allocator {
 
 #ifndef NDEBUG
         void DumpStat() const;
+        void DumpBlocks() const;
 #endif
 
     private:
         void* ReserveRegion();
         BlockHeader* FindBlockInRegion(RegionHeader* region, const void* ptr) const;
+        static bool IsValidBlockSize(size_t block_size, size_t remaining);
         static size_t GetClassIndex(size_t block_size);
         FreeBlock* SplitBlock(FreeBlock* free_block, size_t required_size);
         BlockHeader* GetNextBlockHeader(BlockHeader* block) const;

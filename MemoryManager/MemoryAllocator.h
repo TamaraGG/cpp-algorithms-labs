@@ -13,6 +13,10 @@ class MemoryAllocator {
     struct DirectBlock {
         DirectBlock* next_;
 
+#ifndef NDEBUG
+        size_t size_;
+#endif
+
         void* GetData();
     };
 

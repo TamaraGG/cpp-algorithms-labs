@@ -167,6 +167,30 @@ namespace coalesce_allocator {
         }
         std::cout << "===================\n";
     }
+
+    void CoalesceAllocator::DumpBlocks() const {
+        std::cout << "-- Coalesce allocated blocks --\n";
+        for (const auto* region = regions_list_; region != nullptr; region = region->next_) {
+            auto* block = reinterpret_cast<const std::byte*>(region) + data_offset_;
+            size_t remaining = kRegionBlockSize;
+
+            while (remaining >= sizeof(BlockHeader)) {
+                const auto* header = reinterpret_cast<const BlockHeader*>(block);
+                const size_t block_size = header->GetSize();
+                if (!IsValidBlockSize(block_size, remaining)) {
+                    assert(false && "Invalid block size in coalesce region");
+                    break;
+                }
+
+                if (header->IsAllocated()) {
+                    std::cout << block + sizeof(BlockHeader) << ", " << block_size - sizeof(BlockHeader) << " bytes\n";
+                }
+
+                block += block_size;
+                remaining -= block_size;
+            }
+        }
+    }
 #endif
 
     CoalesceAllocator::BlockHeader* CoalesceAllocator::FindBlockInRegion(
@@ -178,8 +202,7 @@ namespace coalesce_allocator {
         while (remaining >= sizeof(BlockHeader)) {
             auto* header = reinterpret_cast<BlockHeader*>(cursor);
             const size_t block_size = header->GetSize();
-            if (block_size < kMinBlockSize || block_size > remaining ||
-                block_size % kBlockAlignment != 0) {
+            if (!IsValidBlockSize(block_size, remaining)) {
                 return nullptr;
             }
 
@@ -192,6 +215,10 @@ namespace coalesce_allocator {
         }
 
         return nullptr;
+    }
+
+    bool CoalesceAllocator::IsValidBlockSize(size_t block_size, size_t remaining) {
+        return block_size >= kMinBlockSize && block_size <= remaining && block_size % kBlockAlignment == 0;
     }
 
     void* CoalesceAllocator::ReserveRegion() {
