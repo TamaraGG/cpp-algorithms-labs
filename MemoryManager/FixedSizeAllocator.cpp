@@ -30,15 +30,14 @@ namespace fixed_size_allocator {
     }
 
     void PageHeap::Destroy() {
-        RegionHeader* region = regions_list_;
-        while (region != nullptr) {
+        while (regions_list_ != nullptr) {
+            RegionHeader* region = regions_list_;
             RegionHeader* nextRegion = region->next_;
             if (!VirtualFree(region, 0, MEM_RELEASE)) {
-                assert(false && "Failed to release region.");
+                return;
             }
-            region = nextRegion;
+            regions_list_ = nextRegion;
         }
-        regions_list_ = nullptr;
     }
 
     Page PageHeap::GivePage() {
@@ -55,26 +54,27 @@ namespace fixed_size_allocator {
         }
         if (region == nullptr) {
             region = ReserveRegion();
+            if (region == nullptr) {
+                return Page{};
+            }
             free_page_idx = 0;
         }
-
-        region->page_statuses_[free_page_idx] = std::byte{1};
 
         void* page_ptr = GetPageAddress(region, free_page_idx);
         Page::PageMetadata* page_meta_ptr = GetPageMetadataAddress(region, free_page_idx);
 
+        if (!VirtualAlloc(page_ptr, kPageSize, MEM_COMMIT, PAGE_READWRITE)) {
+            return Page{};
+        }
+
+        region->page_statuses_[free_page_idx] = std::byte{1};
         region->last_commited_page_idx_ = free_page_idx;
         --region->num_free_pages_;
-
-        if (!VirtualAlloc(page_ptr, kPageSize, MEM_COMMIT, PAGE_READWRITE)) {
-            assert(false && "Failed to commit page.");
-            return Page{.metadata_ = nullptr, .page_ = nullptr};
-        }
 
         return Page{.metadata_ = page_meta_ptr, .page_ = page_ptr};
     }
 
-    void PageHeap::ReturnPage(void* page) {
+    bool PageHeap::ReturnPage(void* page) {
         RegionHeader* region = regions_list_;
         while (region != nullptr) {
             const auto begin = reinterpret_cast<std::uintptr_t>(GetPageAddress(region, 0));
@@ -88,17 +88,17 @@ namespace fixed_size_allocator {
                 assert(region->page_statuses_[page_idx] == std::byte{1});
 
                 if (!VirtualFree(GetPageAddress(region, page_idx), kPageSize, MEM_DECOMMIT)) {
-                    assert(false && "Failed to decommit page");
-                    return;
+                    return false;
                 }
 
                 region->page_statuses_[page_idx] = std::byte{0};
                 ++region->num_free_pages_;
 
-                return;
+                return true;
             }
             region = region->next_;
         }
+        return false;
     }
 
     uint16_t PageHeap::GetPageSize() {
@@ -130,12 +130,10 @@ namespace fixed_size_allocator {
             nullptr, data_offset_ + kRegionSize,MEM_RESERVE, PAGE_READWRITE));
 
         if (p == nullptr) {
-            assert(false && "Failed to reserve memory for region in Page Head (FSA).");
             return nullptr;
         }
 
         if (!VirtualAlloc(p, data_offset_, MEM_COMMIT, PAGE_READWRITE)) {
-            assert(false && "Failed to commit region's metadata memory.");
             VirtualFree(p, 0, MEM_RELEASE);
             return nullptr;
         }
@@ -193,7 +191,7 @@ namespace fixed_size_allocator {
 
     FSA::FSA(size_t blockSize, PageHeap* pageHeap) :
         block_size_(blockSize), num_blocks_per_page_(PageHeap::GetPageSize() / blockSize),
-        num_pages_(0), first_free_page_(nullptr), page_heap_(pageHeap) {
+        num_allocated_blocks_(0), first_free_page_(nullptr), page_heap_(pageHeap) {
     }
 
     FSA::~FSA() {
@@ -205,15 +203,18 @@ namespace fixed_size_allocator {
     }
 
     void FSA::Destroy() {
-        assert(num_pages_ == 0 && "FSA still has allocated blocks");
+        assert(num_allocated_blocks_ == 0 && "FSA still has allocated blocks");
         first_free_page_ = nullptr;
-        num_pages_ = 0;
+        num_allocated_blocks_ = 0;
     }
 
     void* FSA::Allocate() {
         Page::PageMetadata* page;
         if (first_free_page_ == nullptr) {
             page = AddPage();
+            if (page == nullptr) {
+                return nullptr;
+            }
         } else {
             page = first_free_page_;
         }
@@ -240,6 +241,7 @@ namespace fixed_size_allocator {
             RemovePageFromFreeList(page);
         }
 
+        ++num_allocated_blocks_;
         return ret;
     }
 
@@ -250,21 +252,23 @@ namespace fixed_size_allocator {
         page_meta->next_free_block_idx_ = (static_cast<char*>(ptr)
             - static_cast<char*>(page_meta->page_)) / block_size_;
 
+        --num_allocated_blocks_;
         ++page_meta->num_free_blocks_;
         if (page_meta->num_free_blocks_ == 1) {
             AddPageToFreeList(page_meta);
         }
 
-        if (page_meta->num_free_blocks_ == num_blocks_per_page_) {
+        if (page_meta->num_free_blocks_ == num_blocks_per_page_ &&
+            page_heap_->ReturnPage(page_meta->page_)) {
             RemovePageFromFreeList(page_meta);
-            page_heap_->ReturnPage(page_meta->page_);
-
-            --num_pages_;
         }
     }
 
     Page::PageMetadata* FSA::AddPage() {
         Page page = page_heap_->GivePage();
+        if (page.metadata_ == nullptr) {
+            return nullptr;
+        }
         auto* page_meta = static_cast<Page::PageMetadata*>(page.metadata_);
         new(page_meta) Page::PageMetadata{.page_ = page.page_,
             .num_free_blocks_ = num_blocks_per_page_,
@@ -273,7 +277,6 @@ namespace fixed_size_allocator {
         };
 
         AddPageToFreeList(page_meta);
-        ++num_pages_;
 
         return static_cast<Page::PageMetadata*>(page.metadata_);
     }

@@ -47,7 +47,7 @@ namespace fixed_size_allocator
         void Destroy();
 
         Page GivePage();
-        void ReturnPage(void* page);
+        bool ReturnPage(void* page);
         static uint16_t GetPageSize() ;
         Page::PageMetadata* GetPageMetadata(void* page) const;
 
@@ -63,7 +63,7 @@ namespace fixed_size_allocator
     class FSA {
         size_t block_size_;
         uint16_t num_blocks_per_page_;
-        uint16_t num_pages_;
+        size_t num_allocated_blocks_;
         Page::PageMetadata* first_free_page_;
 
         PageHeap* page_heap_;
