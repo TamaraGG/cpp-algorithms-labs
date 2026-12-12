@@ -8,7 +8,7 @@ add_executable(MemoryManager main.cpp
         MemoryAllocator.cpp
         MemoryAllocator.h
         FixedSizeAllocator.cpp
-        fixed_size_allocator.h
+        FixedSizeAllocator.h
         CoalesceAllocator.cpp
         CoalesceAllocator.h)
 
