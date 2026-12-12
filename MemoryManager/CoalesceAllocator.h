@@ -69,6 +69,11 @@ namespace coalesce_allocator {
         CoalesceAllocator();
         ~CoalesceAllocator();
 
+        CoalesceAllocator(const CoalesceAllocator&) = delete;
+        CoalesceAllocator& operator=(const CoalesceAllocator&) = delete;
+        CoalesceAllocator(CoalesceAllocator&&) = delete;
+        CoalesceAllocator& operator=(CoalesceAllocator&&) = delete;
+
         void Init();
         void Destroy();
 
