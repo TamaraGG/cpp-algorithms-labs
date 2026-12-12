@@ -348,14 +348,12 @@ namespace fixed_size_allocator {
         const size_t index = offset / block_size_;
 
         if (offset % block_size_ != 0 || index >= page_meta->num_initialized_blocks_) {
-            assert(false && "Invalid block pointer");
             return false;
         }
 
         uint16_t free_idx = page_meta->next_free_block_idx_;
         while (free_idx < page_meta->num_initialized_blocks_) {
             if (free_idx == index) {
-                assert(false && "Block is already free");
                 return false;
             }
             free_idx = *reinterpret_cast<const uint16_t*>(page + free_idx * block_size_);
