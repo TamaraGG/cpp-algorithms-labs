@@ -124,7 +124,6 @@ namespace coalesce_allocator {
 
                 uint32_t block_size = block->GetSize();
                 uint32_t prev_block_size = block->GetPrevSize();
-                size_t size_class_idx = GetClassIndex(block_size);
 
                 auto* free_block = new(p) FreeBlock{};
 
@@ -132,7 +131,7 @@ namespace coalesce_allocator {
                 free_block->header_.SetPrevSize(prev_block_size);
 
                 FreeBlock* coalesced_block = Coalesce(free_block);
-                AddToFreeList(coalesced_block, size_class_idx);
+                AddToFreeList(coalesced_block, GetClassIndex(coalesced_block->header_.GetSize()));
 
                 --live_blocks_;
                 return;
