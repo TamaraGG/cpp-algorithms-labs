@@ -38,7 +38,7 @@ class Array final {
         void set(const T& value) requires (!IsConst && std::is_copy_assignable_v<T>);
         void set(T&& value) requires (!IsConst && std::is_move_assignable_v<T>);
         void next();
-        bool hasNext() const; // it'd be better name it as isValid (checks if value in current_ is valid )
+        bool hasNext() const; // it'd be better to name it as isValid (checks if value in current_ is valid )
     };
 
 public:
@@ -50,7 +50,7 @@ public:
     Array(const Array<T>& rhs);
     Array(Array<T>&& rhs) noexcept;
     Array& operator=(const Array<T>& rhs);
-    Array& operator=(Array<T>&& rhs) noexcept;
+    Array& operator=(Array<T>&& rhs) noexcept ;
     void Swap(Array<T>& rhs) noexcept;
     ~Array();
 
@@ -204,6 +204,7 @@ Array<T>::Array(Array<T>&& rhs) noexcept {
 
 template <typename T>
 Array<T>& Array<T>::operator=(const Array<T>& rhs) {
+    // проверяется неравенство себе, чтобы лишний раз не копировать
     if (this != &rhs) {
         Array<T> copy(rhs);
         Swap(copy);
