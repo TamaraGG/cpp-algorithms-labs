@@ -84,6 +84,10 @@ namespace coalesce_allocator {
         void Free(void* ptr);
         bool TryFree(void* ptr);
 
+#ifndef NDEBUG
+        void DumpStat() const;
+#endif
+
     private:
         void* ReserveRegion();
         BlockHeader* FindBlockInRegion(RegionHeader* region, const void* ptr) const;

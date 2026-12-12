@@ -51,6 +51,10 @@ namespace fixed_size_allocator
         static uint16_t GetPageSize() ;
         Page::PageMetadata* GetPageMetadata(void* page) const;
 
+#ifndef NDEBUG
+        void DumpStat() const;
+#endif
+
     private:
         RegionHeader* ReserveRegion();
         static uint16_t FindFreePageIdx(const RegionHeader* region);
@@ -76,6 +80,10 @@ namespace fixed_size_allocator
         void* Allocate();
         void Free(void* ptr, Page::PageMetadata* page_meta);
         bool TryFree(void* ptr, Page::PageMetadata* page_meta);
+
+#ifndef NDEBUG
+        void DumpStat() const;
+#endif
 
     private:
         Page::PageMetadata* AddPage();
@@ -107,6 +115,12 @@ namespace fixed_size_allocator
         void* Allocate(size_t size);
         void Free(void* ptr);
         bool TryFree(void* ptr);
+
+#ifndef NDEBUG
+        void DumpStat() const;
+        void DumpBlocks() const;
+#endif
+
     };
 }
 

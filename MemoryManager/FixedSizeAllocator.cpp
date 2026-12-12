@@ -10,6 +10,10 @@
 #include <new>
 #include <ranges>
 
+#ifndef NDEBUG
+#include <iostream>
+#endif
+
 namespace fixed_size_allocator {
     // PAGE HEAP
 
@@ -124,6 +128,17 @@ namespace fixed_size_allocator {
         }
         return nullptr;
     }
+
+#ifndef NDEBUG
+    void PageHeap::DumpStat() const {
+        std::cout << "-- FSA OS regions== \n";
+        for (const auto* region = regions_list_; region != nullptr; region = region->next_) {
+            const size_t committed_size = data_offset_ + (GetPagesCount() - region->num_free_pages_) * kPageSize;
+            std::cout << region << ", reserved " << data_offset_ + kRegionSize
+                      << " bytes, committed " << committed_size << " bytes\n";
+        }
+    }
+#endif
 
     PageHeap::RegionHeader* PageHeap::ReserveRegion() {
         char* p = static_cast<char*>(VirtualAlloc(
@@ -274,6 +289,18 @@ namespace fixed_size_allocator {
         return true;
     }
 
+#ifndef NDEBUG
+    void FSA::DumpStat() const {
+        size_t num_free_blocks = 0;
+        for (const auto* page = first_free_page_; page != nullptr; page = page->next_) {
+            num_free_blocks += page->num_free_blocks_;
+        }
+
+        std::cout << block_size_ << " bytes, allocated " << num_allocated_blocks_
+                  << ", free " << num_free_blocks << '\n';
+    }
+#endif
+
     Page::PageMetadata* FSA::AddPage() {
         Page page = page_heap_->GivePage();
         if (page.metadata_ == nullptr) {
@@ -418,4 +445,20 @@ namespace fixed_size_allocator {
         }
         return false;
     }
+
+#ifndef NDEBUG
+    void FSAHeap::DumpStat() const {
+        std::cout << "\n===================\n";
+        std::cout << "-- FSA blocks --\n";
+        for (const auto& fsa : fsa_list_) {
+            fsa.DumpStat();
+        }
+        page_heap_.DumpStat();
+        std::cout << "===================\n";
+    }
+
+    void FSAHeap::DumpBlocks() const {
+        
+    }
+#endif
 }

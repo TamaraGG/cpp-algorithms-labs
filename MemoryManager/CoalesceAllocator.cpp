@@ -7,6 +7,10 @@
 #include <cassert>
 #include <new>
 
+#ifndef NDEBUG
+#include <iostream>
+#endif
+
 using std::uint32_t;
 
 namespace coalesce_allocator {
@@ -144,6 +148,27 @@ namespace coalesce_allocator {
         return false;
     }
 
+#ifndef NDEBUG
+    void CoalesceAllocator::DumpStat() const {
+        size_t num_free_blocks = 0;
+        for (const auto* head : free_lists_) {
+            for (const auto* block = head; block != nullptr; block = block->next_) {
+                ++num_free_blocks;
+            }
+        }
+
+        std::cout << "\n===================\n";
+        std::cout << "-- Coalesce blocks --\n"
+                  << "allocated " << live_blocks_ << ", free " << num_free_blocks << '\n';
+
+        std::cout << "-- Coalesce OS regions --\n";
+        for (const auto* region = regions_list_; region != nullptr; region = region->next_) {
+            std::cout << region << ", requested " << data_offset_ + kRegionBlockSize << " bytes\n";
+        }
+        std::cout << "===================\n";
+    }
+#endif
+
     CoalesceAllocator::BlockHeader* CoalesceAllocator::FindBlockInRegion(
         RegionHeader* region, const void* ptr
     ) const {
@@ -272,6 +297,7 @@ namespace coalesce_allocator {
         block->next_ = nullptr;
     }
 
+    // TODO: add biasing
     void CoalesceAllocator::AddToFreeList(FreeBlock* block, size_t size_class_idx) {
         auto*& head = free_lists_[size_class_idx];
         block->prev_ = nullptr;
